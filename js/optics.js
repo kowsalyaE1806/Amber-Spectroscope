@@ -180,6 +180,65 @@
         continue;
       }
 
+      if (item.type === 'prism') {
+        var pRot = ((item.rot || 0) % 4 + 4) % 4;
+        var apex = pRot * 2;        // 0:N, 2:E, 4:S, 6:W
+        var base = (apex + 4) % 8;
+
+        if (ray.dir === apex) {
+          // Hitting the frosted base face absorbs the beam
+          events.push({ type: 'absorb', r: nr, c: nc, color: ray.color });
+          continue;
+        }
+
+        if (ray.color === 'white') {
+          events.push({ type: 'disperse', r: nr, c: nc, color: 'white' });
+          if (ray.dir === base) {
+            // Head-on at apex tip: symmetric 3-color dispersion
+            queue.push({ r: nr, c: nc, dir: (ray.dir - 1 + 8) % 8, color: 'amber', focused: ray.focused });
+            queue.push({ r: nr, c: nc, dir: ray.dir, color: 'violet', focused: ray.focused });
+            queue.push({ r: nr, c: nc, dir: (ray.dir + 1) % 8, color: 'cyan', focused: ray.focused });
+          } else {
+            // Side entry: disperse toward prism base
+            var delta = (base - ray.dir + 8) % 8;
+            var step = (delta >= 1 && delta <= 3) ? 1 : -1;
+            queue.push({ r: nr, c: nc, dir: ray.dir, color: 'amber', focused: ray.focused });
+            queue.push({ r: nr, c: nc, dir: (ray.dir + step + 8) % 8, color: 'violet', focused: ray.focused });
+            queue.push({ r: nr, c: nc, dir: (ray.dir + 2 * step + 8) % 8, color: 'cyan', focused: ray.focused });
+          }
+        } else {
+          // Monochromatic beam refracts 45 deg toward base if side-entering, else passes straight
+          var outDir = ray.dir;
+          if (ray.dir !== base) {
+            var cDelta = (base - ray.dir + 8) % 8;
+            var cStep = (cDelta >= 1 && cDelta <= 3) ? 1 : -1;
+            outDir = (ray.dir + cStep + 8) % 8;
+          }
+          events.push({ type: 'refract', r: nr, c: nc, color: ray.color });
+          queue.push({ r: nr, c: nc, dir: outDir, color: ray.color, focused: ray.focused });
+        }
+        continue;
+      }
+
+      if (item.type === 'lens') {
+        var axis = ((item.rot || 0) % 4 + 4) % 4; // 0:N/S, 1:NE/SW, 2:E/W, 3:SE/NW
+        var end1 = axis;
+        var end2 = (axis + 4) % 8;
+        var d1 = cyclicDiff(ray.dir, end1);
+        var d2 = cyclicDiff(ray.dir, end2);
+
+        if (d1 <= 1) {
+          events.push({ type: 'focus', r: nr, c: nc, color: ray.color });
+          queue.push({ r: nr, c: nc, dir: end1, color: ray.color, focused: true });
+        } else if (d2 <= 1) {
+          events.push({ type: 'focus', r: nr, c: nc, color: ray.color });
+          queue.push({ r: nr, c: nc, dir: end2, color: ray.color, focused: true });
+        } else {
+          // 90-degree edge grazing passes straight unfocused
+          queue.push({ r: nr, c: nc, dir: ray.dir, color: ray.color, focused: ray.focused });
+        }
+        continue;
+      }
     }
 
     var targetList = Object.keys(targetStates).map(function (k) {
