@@ -280,8 +280,253 @@
     ctx.restore();
   };
 
-  BoardRenderer.prototype.drawEvents = function () {};
-  BoardRenderer.prototype.drawComponent = function () {};
+  BoardRenderer.prototype.drawEvents = function (ctx, events) {
+    var self = this;
+    ctx.save();
+    events.forEach(function (ev) {
+      var center = self.cellCenter(ev.r, ev.c);
+      if (ev.type === 'disperse') {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, 12 + 3 * Math.sin(self.time * 6), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ev.type === 'focus') {
+        var col = (BEAM_COLORS[ev.color] || BEAM_COLORS.amber).mid;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, 14 + 2.5 * Math.cos(self.time * 7), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ev.type === 'block') {
+        ctx.fillStyle = 'rgba(255, 179, 0, 0.55)';
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  };
+
+  BoardRenderer.prototype.drawComponent = function (ctx, item, s, targetState, isGhost) {
+    var c = this.cellCenter(item.row, item.col);
+    var r = s * 0.36;
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+
+    // Subtle mounting base for movable vs fixed interactive items
+    if (!isGhost && (item.type === 'mirror' || item.type === 'prism' || item.type === 'lens')) {
+      ctx.fillStyle = item.movable ? 'rgba(255, 179, 0, 0.08)' : 'rgba(56, 189, 248, 0.07)';
+      ctx.strokeStyle = item.movable ? 'rgba(255, 179, 0, 0.38)' : 'rgba(148, 163, 184, 0.3)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!item.movable) {
+        // Bolted corner pins indicate fixed-position rotatable optic
+        ctx.fillStyle = '#64748b';
+        var b = s * 0.32;
+        [[-b, -b], [b, -b], [-b, b], [b, b]].forEach(function (pt) {
+          ctx.beginPath();
+          ctx.arc(pt[0], pt[1], 2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    }
+
+    if (item.type === 'wall') {
+      var hw = s * 0.42;
+      var grad = ctx.createLinearGradient(-hw, -hw, hw, hw);
+      grad.addColorStop(0, '#1e293b');
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hw, hw * 2, hw * 2, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Hazard diagonal stripe accent
+      ctx.strokeStyle = 'rgba(255, 179, 0, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 6, hw - 6);
+      ctx.lineTo(hw - 6, -hw + 6);
+      ctx.stroke();
+    } else if (item.type === 'emitter') {
+      var angle = (item.dir - 2) * (Math.PI / 4);
+      ctx.rotate(angle);
+      var col = (BEAM_COLORS[item.color] || BEAM_COLORS.amber).mid;
+      ctx.fillStyle = '#0f2544';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.95, -r * 0.72, r * 1.55, r * 1.44, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Nozzle
+      ctx.fillStyle = col;
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(r * 0.58, 0, r * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r * 0.58, 0, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.type === 'mirror') {
+      // rot: 0=| (vertical), 1=/, 2=-, 3=\
+      var mAngle = (item.rot || 0) * (Math.PI / 4);
+      ctx.rotate(mAngle);
+      // Mirror plate
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.02);
+      ctx.lineTo(0, r * 1.02);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffd54f';
+      ctx.shadowColor = '#ffb300';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.96);
+      ctx.lineTo(0, r * 0.96);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    } else if (item.type === 'prism') {
+      // rot 0: N apex, 1: E apex, 2: S apex, 3: W apex
+      var pAngle = (item.rot || 0) * (Math.PI / 2);
+      ctx.rotate(pAngle);
+
+      var pGrad = ctx.createLinearGradient(0, -r, 0, r);
+      pGrad.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+      pGrad.addColorStop(0.5, 'rgba(255, 213, 79, 0.35)');
+      pGrad.addColorStop(1, 'rgba(217, 70, 239, 0.5)');
+
+      ctx.fillStyle = pGrad;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.05);        // Sharp apex at top (N when rot=0)
+      ctx.lineTo(r * 0.95, r * 0.82);  // Bottom-right
+      ctx.lineTo(-r * 0.95, r * 0.82); // Bottom-left
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Frosted opaque base indicator
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, r * 0.82);
+      ctx.lineTo(r * 0.85, r * 0.82);
+      ctx.stroke();
+
+      // Apex bright dot
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.95, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.type === 'lens') {
+      // axis rot: 0=N/S, 1=NE/SW, 2=E/W, 3=SE/NW
+      // Glass lens body sits perpendicular to optical axis
+      var lAngle = (item.rot || 0) * (Math.PI / 4);
+      ctx.rotate(lAngle);
+
+      // Optical axis guide ticks (top & bottom in local frame)
+      ctx.strokeStyle = 'rgba(255, 213, 79, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.1);
+      ctx.lineTo(0, r * 1.1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Biconvex horizontal glass lens perpendicular to local N/S optical axis
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.25)';
+      ctx.strokeStyle = '#00e5ff';
+      ctx.shadowColor = '#00e5ff';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.05, 0);
+      ctx.quadraticCurveTo(0, -r * 0.55, r * 1.05, 0);
+      ctx.quadraticCurveTo(0, r * 0.55, -r * 1.05, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    } else if (item.type === 'target') {
+      var reqColor = item.requiredColor || 'amber';
+      var tPalette = BEAM_COLORS[reqColor] || BEAM_COLORS.amber;
+      var active = targetState && targetState.activated;
+      var pulse = active ? (1 + 0.14 * Math.sin(this.time * 6)) : 1;
+
+      ctx.scale(pulse, pulse);
+
+      // Focus requirement outer ring
+      if (item.requiresFocus) {
+        ctx.strokeStyle = active ? '#ffd54f' : 'rgba(255, 179, 0, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Crystal octagon/diamond
+      ctx.fillStyle = active ? tPalette.mid : 'rgba(15, 23, 42, 0.85)';
+      ctx.strokeStyle = tPalette.mid;
+      ctx.shadowColor = tPalette.mid;
+      ctx.shadowBlur = active ? 22 : 6;
+      ctx.lineWidth = active ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.92);
+      ctx.lineTo(r * 0.72, -r * 0.25);
+      ctx.lineTo(r * 0.55, r * 0.85);
+      ctx.lineTo(-r * 0.55, r * 0.85);
+      ctx.lineTo(-r * 0.72, -r * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Inner crystal facet
+      ctx.fillStyle = active ? '#ffffff' : tPalette.glow;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.48);
+      ctx.lineTo(r * 0.34, 0);
+      ctx.lineTo(0, r * 0.52);
+      ctx.lineTo(-r * 0.34, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warning badge if hit by wrong color or unfocused
+      if (targetState && targetState.warning && !active) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(r * 0.75, -r * 0.75, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', r * 0.75, -r * 0.75);
+      }
+    }
+
+    ctx.restore();
+  };
 
   root.BoardRenderer = BoardRenderer;
 }(typeof window !== 'undefined' ? window : this));
