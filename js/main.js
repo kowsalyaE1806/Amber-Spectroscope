@@ -525,8 +525,297 @@
       }
     },
 
+    useHint: function () {
+      if (this.paused || this.ended) return;
+      var lvl = this.getLevel();
+      var nextStep = null;
+
+      for (var i = 0; i < lvl.solution.length; i++) {
+        var sol = lvl.solution[i];
+        var k = root.OpticsEngine.keyOf(sol.row, sol.col);
+        var cell = this.cells[k];
+        if (!cell || cell.type !== sol.type || (cell.rot % 4) !== (sol.rot % 4)) {
+          nextStep = sol;
+          break;
+        }
+      }
+
+      if (!nextStep) {
+        this.setTelemetry('All optical components match the calibration blueprint!', 'success');
+        return;
+      }
+
+      this.hintsUsed++;
+      this.renderer.hintTarget = nextStep;
+      root.AudioManager.playHint();
+
+      var extra = '';
+      var existingAtTarget = this.cells[root.OpticsEngine.keyOf(nextStep.row, nextStep.col)];
+      if (!existingAtTarget && (this.inventory[nextStep.type] || 0) <= 0) {
+        extra = ' (Recall a misplaced ' + nextStep.type + ' first by right-clicking it.)';
+      }
+      this.setTelemetry('HINT: ' + nextStep.hint + extra, 'hint');
+      this.updateHUD();
+    },
+
+    computeLevelScore: function () {
+      var lvl = this.getLevel();
+      var timeBonus = this.timeLeft * 5;
+      var moveDelta = Math.max(0, this.moves - lvl.parMoves);
+      var efficiencyBonus = Math.max(0, 500 - moveDelta * 45);
+      var hintPenalty = this.hintsUsed * 50;
+      var total = Math.max(250, lvl.baseScore + timeBonus + efficiencyBonus - hintPenalty);
+      var stars = 3;
+      if (this.hintsUsed > 1 || this.moves > lvl.parMoves + 6) stars = 2;
+      if (this.hintsUsed > 3 || this.timeLeft < 30) stars = 1;
+      return {
+        base: lvl.baseScore,
+        timeBonus: timeBonus,
+        efficiencyBonus: efficiencyBonus,
+        hintPenalty: hintPenalty,
+        total: total,
+        stars: stars
+      };
+    },
+
+    handleLevelComplete: function () {
+      this.ended = true;
+      this.stopTimer();
+      var lvl = this.getLevel();
+      var breakdown = this.computeLevelScore();
+
+      this.completedLevels[lvl.id] = true;
+      if (breakdown.total > (this.levelScores[lvl.id] || 0)) {
+        this.levelScores[lvl.id] = breakdown.total;
+      }
+      if (breakdown.stars > (this.levelStars[lvl.id] || 0)) {
+        this.levelStars[lvl.id] = breakdown.stars;
+      }
+      this.score = (this.levelScores[1] || 0) + (this.levelScores[2] || 0) + (this.levelScores[3] || 0);
+      this.saveProgress();
+      this.updateHUD();
+      this.setTelemetry('Experiment Complete! All crystals energized.', 'success');
+
+      var self = this;
+      setTimeout(function () {
+        if (lvl.id === root.GameLevels.LEVELS.length) {
+          root.AudioManager.playVictory();
+          self.showVictoryScreen(breakdown);
+        } else {
+          root.AudioManager.playLevelComplete();
+          self.showCompleteOverlay(lvl, breakdown);
+        }
+      }, 420);
+    },
+
+    showCompleteOverlay: function (lvl, breakdown) {
+      this.el.completeTitle.textContent = lvl.title + ' Complete!';
+      this.el.completeStars.textContent = '★'.repeat(breakdown.stars) + '☆'.repeat(3 - breakdown.stars);
+      this.el.completeBreakdown.innerHTML =
+        '<div class="stat-row"><span>Base Experiment Score</span><strong>+' + breakdown.base + '</strong></div>' +
+        '<div class="stat-row"><span>Time Bonus (' + this.formatTime(this.timeLeft) + ')</span><strong>+' + breakdown.timeBonus + '</strong></div>' +
+        '<div class="stat-row"><span>Efficiency Bonus (' + this.moves + ' moves)</span><strong>+' + breakdown.efficiencyBonus + '</strong></div>' +
+        '<div class="stat-row"><span>Hint Penalty (' + this.hintsUsed + ' used)</span><strong>-' + breakdown.hintPenalty + '</strong></div>' +
+        '<div class="stat-row total"><span>Experiment Total</span><strong>' + breakdown.total + '</strong></div>';
+      this.el.overlays.complete.classList.add('active');
+    },
+
+    showVictoryScreen: function (lastBreakdown) {
+      this.stopTimer();
+      var totalScore = (this.levelScores[1] || 0) + (this.levelScores[2] || 0) + (this.levelScores[3] || 0);
+      var totalStars = (this.levelStars[1] || 0) + (this.levelStars[2] || 0) + (this.levelStars[3] || 0);
+      this.el.victoryStats.innerHTML =
+        '<div class="stat-row"><span>Level 1 – Light Basics</span><strong>' + (this.levelScores[1] || 0) + ' pts</strong></div>' +
+        '<div class="stat-row"><span>Level 2 – Prism Challenge</span><strong>' + (this.levelScores[2] || 0) + ' pts</strong></div>' +
+        '<div class="stat-row"><span>Level 3 – Amber Experiment</span><strong>' + (this.levelScores[3] || 0) + ' pts</strong></div>' +
+        '<div class="stat-row"><span>Total Mastery Stars</span><strong>' + totalStars + ' / 9 ★</strong></div>' +
+        '<div class="stat-row total"><span>Final Laboratory Score</span><strong>' + totalScore + ' pts</strong></div>';
+      this.showScreen('victory');
+    },
+
+    handleGameOver: function () {
+      this.ended = true;
+      this.stopTimer();
+      root.AudioManager.playGameOver();
+      var lvl = this.getLevel();
+      var targets = Object.values(this.sim.targetStates);
+      var activeCount = targets.filter(function (t) { return t.activated; }).length;
+      this.el.gameoverStats.innerHTML =
+        '<div class="stat-row"><span>Experiment</span><strong>' + lvl.code + ' – ' + lvl.title + '</strong></div>' +
+        '<div class="stat-row"><span>Crystals Energized</span><strong>' + activeCount + ' / ' + targets.length + '</strong></div>' +
+        '<div class="stat-row"><span>Moves Taken</span><strong>' + this.moves + '</strong></div>';
+      this.el.overlays.gameover.classList.add('active');
+    },
+
+    togglePause: function (forceState) {
+      if (this.ended) return;
+      this.paused = typeof forceState === 'boolean' ? forceState : !this.paused;
+      this.el.overlays.pause.classList.toggle('active', this.paused);
+    },
+
+    startTimer: function () {
+      this.stopTimer();
+      var self = this;
+      this.timerId = setInterval(function () {
+        if (self.paused || self.ended || self.currentScreen !== 'game') return;
+        self.timeLeft = Math.max(0, self.timeLeft - 1);
+        self.updateHUD();
+        if (self.timeLeft <= 0) {
+          self.handleGameOver();
+        }
+      }, 1000);
+    },
+
+    stopTimer: function () {
+      if (this.timerId) {
+        clearInterval(this.timerId);
+        this.timerId = null;
+      }
+    },
+
+    startRenderLoop: function () {
+      var self = this;
+      var frame = function (ts) {
+        if (self.currentScreen === 'game' && self.sim) {
+          self.renderer.render({ cells: self.cells, sim: self.sim }, ts);
+        }
+        self.rafId = requestAnimationFrame(frame);
+      };
+      this.rafId = requestAnimationFrame(frame);
+    },
+
+    formatTime: function (sec) {
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    },
+
+    updateHUD: function () {
+      var liveScore = this.score + (this.ended ? 0 : Math.max(0, this.getLevel().baseScore - this.hintsUsed * 50));
+      this.el.hudScore.textContent = String(liveScore);
+      this.el.hudMoves.textContent = String(this.moves);
+      this.el.hudTimer.textContent = this.formatTime(this.timeLeft);
+      this.el.hudTimer.classList.toggle('danger', this.timeLeft <= 30);
+    },
+
+    updateToolPanel: function () {
+      var self = this;
+      var rotNames = ['0° (| / N)', '45° (/ / E)', '90° (— / S)', '135° (\\ / W)'];
+      this.el.ghostRotLabel.textContent = rotNames[this.ghostRot % 4];
+      this.renderer.ghostRot = this.ghostRot;
+
+      ['mirror', 'prism', 'lens'].forEach(function (type) {
+        var count = self.inventory[type] || 0;
+        self.el.counts[type].textContent = '×' + count;
+        var btn = self.el.toolBtns[type];
+        btn.disabled = count <= 0;
+        btn.draggable = count > 0;
+        btn.classList.toggle('selected', self.selectedTool === type && count > 0);
+      });
+
+      this.el.toolBtns.remove.classList.toggle('selected', this.selectedTool === 'remove');
+
+      if (this.selectedTool && TOOL_INFO[this.selectedTool]) {
+        this.el.toolTitle.textContent = TOOL_INFO[this.selectedTool].name;
+        this.el.toolDesc.textContent = TOOL_INFO[this.selectedTool].desc;
+      } else {
+        this.el.toolTitle.textContent = 'Optical Calibration Ready';
+        this.el.toolDesc.textContent = 'Click any mounted optic on the grid to rotate it, or pick an instrument above to place it.';
+      }
+    },
+
+    renderTargetPills: function () {
+      if (!this.sim) return;
+      var html = '';
+      Object.values(this.sim.targetStates).forEach(function (t) {
+        var cls = 'target-pill ' + t.requiredColor + (t.activated ? ' active' : '');
+        var focusTag = t.requiresFocus ? ' [Focused]' : '';
+        var icon = t.activated ? '●' : '○';
+        html += '<span class="' + cls + '">' + icon + ' ' + t.label + focusTag + '</span>';
+      });
+      this.el.targetPills.innerHTML = html;
+    },
+
+    setTelemetry: function (msg, level) {
+      this.el.telemetry.textContent = msg;
+      this.el.telemetry.className = 'lab-telemetry ' + (level || 'info');
+    },
+
+    renderLevelCards: function () {
+      var self = this;
+      var html = '';
+      root.GameLevels.LEVELS.forEach(function (lvl, idx) {
+        var done = Boolean(self.completedLevels[lvl.id]);
+        var stars = self.levelStars[lvl.id] || 0;
+        var best = self.levelScores[lvl.id] || 0;
+        var starStr = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+        html += '<article class="level-card' + (done ? ' completed' : '') + '">' +
+          '<div class="level-card-head">' +
+            '<span class="level-badge">' + lvl.code + '</span>' +
+            '<span class="level-stars">' + starStr + '</span>' +
+          '</div>' +
+          '<h3>' + lvl.id + '. ' + lvl.title + '</h3>' +
+          '<p class="level-sub">' + lvl.subtitle + '</p>' +
+          '<p class="level-desc">' + lvl.description + '</p>' +
+          '<div class="level-meta">' +
+            '<span>Time: ' + self.formatTime(lvl.timeLimit) + '</span>' +
+            '<span>Best: ' + best + ' pts</span>' +
+          '</div>' +
+          '<button class="btn btn-amber js-launch-level" data-idx="' + idx + '">' +
+            (done ? 'Replay Experiment' : 'Launch Experiment') +
+          '</button>' +
+        '</article>';
+      });
+      this.el.levelGrid.innerHTML = html;
+      this.el.levelGrid.querySelectorAll('.js-launch-level').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          root.AudioManager.playClick();
+          self.startLevel(parseInt(btn.getAttribute('data-idx'), 10));
+        });
+      });
+    },
+
+    syncAudioButtons: function () {
+      this.el.musicButtons.forEach(function (btn) {
+        btn.textContent = 'Music: ' + (root.AudioManager.musicEnabled ? 'ON' : 'OFF');
+        btn.classList.toggle('muted', !root.AudioManager.musicEnabled);
+      });
+      this.el.sfxButtons.forEach(function (btn) {
+        btn.textContent = 'SFX: ' + (root.AudioManager.sfxEnabled ? 'ON' : 'OFF');
+        btn.classList.toggle('muted', !root.AudioManager.sfxEnabled);
+      });
+    },
+
+    loadProgress: function () {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        var data = JSON.parse(raw);
+        this.levelScores = data.levelScores || { 1: 0, 2: 0, 3: 0 };
+        this.levelStars = data.levelStars || { 1: 0, 2: 0, 3: 0 };
+        this.completedLevels = data.completedLevels || {};
+        this.score = (this.levelScores[1] || 0) + (this.levelScores[2] || 0) + (this.levelScores[3] || 0);
+      } catch (e) {
+        // Ignore storage errors
+      }
+    },
+
+    saveProgress: function () {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          levelScores: this.levelScores,
+          levelStars: this.levelStars,
+          completedLevels: this.completedLevels
+        }));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
   };
 
   root.AmberGame = Game;
-  document.addEventListener('DOMContentLoaded', function () { Game.init(); });
+  document.addEventListener('DOMContentLoaded', function () {
+    Game.init();
+  });
 }(typeof window !== 'undefined' ? window : this));
