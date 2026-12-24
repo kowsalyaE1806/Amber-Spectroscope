@@ -11,6 +11,9 @@ In **Amber Spectroscope**, you step into a glowing optics laboratory to direct, 
 1. **Level 1 – Light Basics**: Master specular reflection by rotating and placing mirrors to steer an amber beam around lab barriers into the target crystal.
 2. **Level 2 – Prism Challenge**: Harness a triangular dispersion prism to split a full-spectrum white beam into Amber, Violet, and Cyan wavelengths, routing each to its matching crystal.
 3. **Level 3 – Amber Experiment**: Combine prisms, mirrors, and biconvex optical lenses to refract beams onto diagonals, focus coherent amber energy, clear containment obstacles, and ignite the Final Amber Master Crystal.
+4. **Level 4 – Dual-Beam Resonance**: Route twin Amber and Cyan emitters across each other through parallel focusing corridors into dual focused crystals.
+5. **Level 5 – Side-Refraction Lab**: Use asymmetric side-entry prism dispersion to split a white beam into straight Amber, 45° Violet, and 90° Cyan rays and focus them around obstacles.
+6. **Level 6 – Grand Spectroscope**: Orchestrate two white emitters, twin dispersion prisms, focusing lenses, and mirrors to energize all five laboratory crystals simultaneously.
 
 ## Controls
 

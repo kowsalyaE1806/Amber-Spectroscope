@@ -6,7 +6,7 @@ const baseDir = path.resolve(__dirname, '..');
 const optics = require(path.join(baseDir, 'js/optics.js'));
 const { LEVELS } = require(path.join(baseDir, 'js/levels.js'));
 
-assert.strictEqual(LEVELS.length, 3, 'Must have exactly 3 levels');
+assert.strictEqual(LEVELS.length, 6, 'Must have 6 playable levels');
 
 let sim = optics.simulate({
   rows: 3, cols: 3,

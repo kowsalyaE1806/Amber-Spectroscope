@@ -37,8 +37,8 @@
     hintsUsed: 0,
     timeLeft: 180,
     score: 0,
-    levelScores: { 1: 0, 2: 0, 3: 0 },
-    levelStars: { 1: 0, 2: 0, 3: 0 },
+    levelScores: {},
+    levelStars: {},
     completedLevels: {},
     paused: false,
     ended: false,
@@ -591,7 +591,12 @@
       if (breakdown.stars > (this.levelStars[lvl.id] || 0)) {
         this.levelStars[lvl.id] = breakdown.stars;
       }
-      this.score = (this.levelScores[1] || 0) + (this.levelScores[2] || 0) + (this.levelScores[3] || 0);
+      var self = this;
+      var totalScore = 0;
+      root.GameLevels.LEVELS.forEach(function (l) {
+        totalScore += (self.levelScores[l.id] || 0);
+      });
+      this.score = totalScore;
       this.saveProgress();
       this.updateHUD();
       this.setTelemetry('Experiment Complete! All crystals energized.', 'success');
@@ -622,13 +627,21 @@
 
     showVictoryScreen: function (lastBreakdown) {
       this.stopTimer();
-      var totalScore = (this.levelScores[1] || 0) + (this.levelScores[2] || 0) + (this.levelScores[3] || 0);
-      var totalStars = (this.levelStars[1] || 0) + (this.levelStars[2] || 0) + (this.levelStars[3] || 0);
+      var self = this;
+      var totalScore = 0;
+      var totalStars = 0;
+      var rowsHtml = '';
+      var levels = root.GameLevels.LEVELS;
+      levels.forEach(function (l) {
+        var s = self.levelScores[l.id] || 0;
+        var st = self.levelStars[l.id] || 0;
+        totalScore += s;
+        totalStars += st;
+        rowsHtml += '<div class="stat-row"><span>Level ' + l.id + ' – ' + l.title + '</span><strong>' + s + ' pts</strong></div>';
+      });
       this.el.victoryStats.innerHTML =
-        '<div class="stat-row"><span>Level 1 – Light Basics</span><strong>' + (this.levelScores[1] || 0) + ' pts</strong></div>' +
-        '<div class="stat-row"><span>Level 2 – Prism Challenge</span><strong>' + (this.levelScores[2] || 0) + ' pts</strong></div>' +
-        '<div class="stat-row"><span>Level 3 – Amber Experiment</span><strong>' + (this.levelScores[3] || 0) + ' pts</strong></div>' +
-        '<div class="stat-row"><span>Total Mastery Stars</span><strong>' + totalStars + ' / 9 ★</strong></div>' +
+        rowsHtml +
+        '<div class="stat-row"><span>Total Mastery Stars</span><strong>' + totalStars + ' / ' + (levels.length * 3) + ' ★</strong></div>' +
         '<div class="stat-row total"><span>Final Laboratory Score</span><strong>' + totalScore + ' pts</strong></div>';
       this.showScreen('victory');
     },
@@ -792,10 +805,15 @@
         var raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return;
         var data = JSON.parse(raw);
-        this.levelScores = data.levelScores || { 1: 0, 2: 0, 3: 0 };
-        this.levelStars = data.levelStars || { 1: 0, 2: 0, 3: 0 };
+        this.levelScores = data.levelScores || {};
+        this.levelStars = data.levelStars || {};
         this.completedLevels = data.completedLevels || {};
-        this.score = (this.levelScores[1] || 0) + (this.levelScores[2] || 0) + (this.levelScores[3] || 0);
+        var self = this;
+        var sum = 0;
+        root.GameLevels.LEVELS.forEach(function (l) {
+          sum += (self.levelScores[l.id] || 0);
+        });
+        this.score = sum;
       } catch (e) {
         // Ignore storage errors
       }
